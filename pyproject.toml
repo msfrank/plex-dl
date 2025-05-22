@@ -1,0 +1,9 @@
+[project]
+name = "plex-dl"
+version = "0.1.0"
+description = "Download media from remove Plex servers"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "plexapi>=4.17.0",
+]
