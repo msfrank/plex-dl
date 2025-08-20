@@ -1,4 +1,5 @@
 
+import argparse
 import getpass
 import pathlib
 import os
@@ -6,6 +7,7 @@ import plexapi
 import plexapi.exceptions
 import sys
 import tempfile
+import time
 
 from plexapi.myplex import MyPlexAccount
 
@@ -50,32 +52,51 @@ def download_item(item, save_dir):
     return working_dir
     
 def main():
-    username = sys.argv[1]
-    server_name = sys.argv[2]
-    playlist_name = sys.argv[3]
-    save_dir = os.getcwd()
+    parser = argparse.ArgumentParser(
+        prog='plex-dl',
+        description='download media from a remote plex server')
+    parser.add_argument('username', help="the Plex username")
+    parser.add_argument('server_name', help="the name of the Plex server to connect to")
+    parser.add_argument('-p', '--playlist', default='plex-dl',
+        help="the name of the playlist on the Plex server to download items from")
+    parser.add_argument('-o', '--outputdir', default=os.getcwd(),
+        help="the directory to write downloaded items to")
+    parser.add_argument('-l', '--limit', type=int, default=1,
+        help="the maximum number of items from the playlist to download")
+    parser.add_argument('-s', '--sleep', type=int, default=60*5,
+        help="sleep for the specified interval before downloading the next item")
+    args = parser.parse_args()
 
-    password = getpass.getpass(prompt=f"{username}'s Password: ")
+    password = getpass.getpass(prompt=f"{args.username}'s Password: ")
 
-    account = login(username, password)
-    server = connect_to_server(account, server_name)
-    playlist = get_playlist(server, playlist_name)
+    account = login(args.username, password)
+    server = connect_to_server(account, args.server_name)
+    playlist = get_playlist(server, args.playlist)
 
     playlist_items = playlist.items()
     if len(playlist_items) == 0:
-        print(f"playlist {playlist_name} is empty")
+        print(f"playlist {args.playlist} is empty")
         return
 
-    print(f"found {len(playlist_items)} items in {playlist_name}:")
+    print(f"found {len(playlist_items)} items in {args.playlist}:")
     for item in playlist_items:
         print(f" - {item.title}")
 
-    item = playlist_items[0]
-    working_dir = download_item(item, save_dir)
-    playlist.removeItems([item])
+    num_downloaded = 0
+    while len(playlist_items) > 0 and num_downloaded < args.limit:
+        item = playlist_items[0]
+        playlist_items = playlist_items[1:]
 
-    final_dir = pathlib.Path(working_dir).with_suffix('')
-    os.rename(working_dir, final_dir)
+        working_dir = download_item(item, args.outputdir)
+        playlist.removeItems([item])
+        num_downloaded += 1
+
+        final_dir = pathlib.Path(working_dir).with_suffix('')
+        os.rename(working_dir, final_dir)
+
+        if num_downloaded < args.limit:
+            print(f"sleeping for {args.sleep} seconds")
+            time.sleep(args.sleep)
 
 
 if __name__ == "__main__":
